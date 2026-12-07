@@ -2,9 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import type { AspectRatio, EditorConfig, SubtitleSegment } from '../types/viralcut';
 import { formatDuration } from '../utils/srtExport';
+import { extractYouTubeVideoId } from '../utils/youtube';
 
 interface VideoPreviewCanvasProps {
   streamUrl: string | null;
+  sourceYoutubeUrl?: string;
   startSec: number;
   endSec: number;
   aspectRatio: AspectRatio;
@@ -17,6 +19,7 @@ interface VideoPreviewCanvasProps {
 
 export const VideoPreviewCanvas: React.FC<VideoPreviewCanvasProps> = ({
   streamUrl,
+  sourceYoutubeUrl,
   startSec,
   endSec,
   aspectRatio,
@@ -26,6 +29,7 @@ export const VideoPreviewCanvas: React.FC<VideoPreviewCanvasProps> = ({
   removeWatermark,
   compact = false,
 }) => {
+  const ytId = extractYouTubeVideoId(sourceYoutubeUrl);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -174,11 +178,19 @@ export const VideoPreviewCanvas: React.FC<VideoPreviewCanvasProps> = ({
             }}
             className="h-full w-full cursor-pointer object-cover transition-transform duration-150"
           />
+        ) : ytId ? (
+          <iframe
+            src={`https://www.youtube.com/embed/${ytId}?start=${Math.max(0, Math.floor(startSec))}&end=${Math.max(1, Math.ceil(endSec))}&rel=0`}
+            title="Pratinjau Video Asli YouTube"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+            className="h-full w-full border-0"
+          />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center text-xs text-slate-400">
             <p className="font-medium text-slate-300">Preview Video Belum Tersedia</p>
             <p className="mt-1 text-slate-500">
-              Upload ulang video sumber pada menu Upload Video jika sesi server baru dimulai.
+              Upload video sumber pada menu Upload Video untuk memutar dan merender MP4.
             </p>
           </div>
         )}

@@ -7,6 +7,7 @@ import { VideoPreviewCanvas } from './VideoPreviewCanvas';
 interface SubtitleViewProps {
   activeClip: VideoClip | null;
   streamUrl: string | null;
+  sourceYoutubeUrl?: string;
   removeWatermark: boolean;
   onUpdateClip: (patch: Partial<VideoClip>) => void;
   onTranscribeAI: (language: 'id' | 'en') => Promise<void>;
@@ -52,6 +53,7 @@ const SUBTITLE_PRESETS: Array<{
 export const SubtitleView: React.FC<SubtitleViewProps> = ({
   activeClip,
   streamUrl,
+  sourceYoutubeUrl,
   removeWatermark,
   onUpdateClip,
   onTranscribeAI,
@@ -148,7 +150,8 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
 
           <button
             type="button"
-            disabled={isTranscribing}
+            disabled={isTranscribing || !streamUrl}
+            title={!streamUrl ? 'Upload file video MP4/MOV terlebih dahulu untuk STT audio' : undefined}
             onClick={() => void handleTranscribe()}
             className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-50"
           >
@@ -171,10 +174,17 @@ export const SubtitleView: React.FC<SubtitleViewProps> = ({
         </div>
       </div>
 
+      {!streamUrl && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-2.5 text-xs text-amber-200">
+          Subtitle awal dari analisis link YouTube sudah tersedia dan dapat diedit atau diunduh (.SRT) langsung. Untuk menjalankan Speech-to-Text audio presisi (STT AI), upload file video MP4/MOV di menu <strong>Upload Video</strong>.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-white/10 bg-[#0F1017] p-5 lg:col-span-4">
           <VideoPreviewCanvas
             streamUrl={streamUrl}
+            sourceYoutubeUrl={sourceYoutubeUrl}
             startSec={activeClip.startSec}
             endSec={activeClip.endSec}
             aspectRatio={activeClip.aspectRatio}

@@ -27,9 +27,11 @@ import {
 } from './server/ffmpegEngine.ts';
 import {
   analyzeVideoWithGemini,
+  analyzeYouTubeLinkWithGemini,
   generateHooksWithGemini,
   transcribeAudioClipWithGemini,
 } from './server/geminiAnalyzer.ts';
+import { fetchYouTubeOEmbed } from './server/youtubeHelper.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -256,6 +258,54 @@ async function startServer(): Promise<void> {
       }
     },
   );
+
+  app.post('/api/youtube/resolve', requireAuth, async (req, res) => {
+    try {
+      const { url } = req.body as { url?: unknown };
+      const meta = await fetchYouTubeOEmbed(url);
+      res.json(meta);
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Gagal memvalidasi link YouTube.',
+      });
+    }
+  });
+
+  app.post('/api/youtube/analyze', requireAuth, async (req, res) => {
+    const body = req.body as {
+      url?: unknown;
+      language?: 'id' | 'en';
+      targetDurations?: number[];
+      templateId?: string;
+    };
+
+    try {
+      const ytMeta = await fetchYouTubeOEmbed(body.url);
+      const language = body.language === 'en' ? 'en' : 'id';
+      const targetDurations = Array.isArray(body.targetDurations) && body.targetDurations.length > 0
+        ? body.targetDurations.map((d) => Math.max(5, Math.min(180, Number(d) || 30)))
+        : [30, 45, 60];
+      const templateId = String(body.templateId || 'podcast_viral').slice(0, 64);
+
+      const analysis = await analyzeYouTubeLinkWithGemini({
+        canonicalUrl: ytMeta.canonicalUrl,
+        title: ytMeta.title,
+        authorName: ytMeta.authorName,
+        language,
+        targetDurations,
+        templateId,
+      });
+
+      res.json({
+        ...analysis,
+        youtubeMeta: ytMeta,
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Gagal menganalisis link YouTube dengan AI.',
+      });
+    }
+  });
 
   app.post('/api/videos/:videoId/media-token', requireAuth, (req, res) => {
     const uid = (req as AuthenticatedRequest).user!.uid;

@@ -115,6 +115,15 @@
           "type": "string",
           "maxLength": 64
         },
+        "sourceYoutubeUrl": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^$|^https://www\\.youtube\\.com/watch\\?v=[a-zA-Z0-9_\\-]{11}$"
+        },
+        "youtubeChannel": {
+          "type": "string",
+          "maxLength": 140
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

@@ -1,7 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Copy,
   Download,
+  ExternalLink,
+  Link2,
   Loader2,
   Music,
   Scissors,
@@ -11,6 +14,7 @@ import {
   Upload,
   Wand2,
   X,
+  Youtube,
 } from 'lucide-react';
 import { uploadWatermarkLogo } from '../services/apiClient';
 import type {
@@ -21,16 +25,21 @@ import type {
   VideoClip,
 } from '../types/viralcut';
 import { formatBytes, formatDuration } from '../utils/srtExport';
+import { buildYouTubeCreditText, isSafeYouTubeUrl } from '../utils/youtube';
 import { VideoPreviewCanvas } from './VideoPreviewCanvas';
 
 interface VideoEditorViewProps {
   activeClip: VideoClip | null;
   maxDurationSec: number;
   streamUrl: string | null;
+  sourceYoutubeUrl?: string;
+  youtubeChannel?: string;
   premiumEnabled: boolean;
   defaultResolution: ExportResolution;
   defaultFps: ExportFps;
   onUpdateClip: (patch: Partial<VideoClip>) => void;
+  onUpdateYouTubeLink?: (url: string) => Promise<void>;
+  onGoUpload?: () => void;
   onGenerateHooks: () => Promise<void>;
   onExportMp4: (params: {
     resolution: ExportResolution;
@@ -47,10 +56,14 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
   activeClip,
   maxDurationSec,
   streamUrl,
+  sourceYoutubeUrl,
+  youtubeChannel,
   premiumEnabled,
   defaultResolution,
   defaultFps,
   onUpdateClip,
+  onUpdateYouTubeLink,
+  onGoUpload,
   onGenerateHooks,
   onExportMp4,
   renderProgress,
@@ -59,6 +72,11 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
   const [subTab, setSubTab] = useState<EditorSubTab>('frame');
   const [isGeneratingHooks, setIsGeneratingHooks] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [isEditingYtLink, setIsEditingYtLink] = useState(false);
+  const [ytDraftInput, setYtDraftInput] = useState(sourceYoutubeUrl || '');
+  const [isSavingYtLink, setIsSavingYtLink] = useState(false);
+  const [ytLinkError, setYtLinkError] = useState<string | null>(null);
+  const [copiedCredit, setCopiedCredit] = useState(false);
   const [resolution, setResolution] = useState<ExportResolution>(defaultResolution);
   const [fps, setFps] = useState<ExportFps>(defaultFps);
   const [removeWatermark, setRemoveWatermark] = useState<boolean>(premiumEnabled);
@@ -68,6 +86,10 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
     fileSizeBytes: number;
   } | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setYtDraftInput(sourceYoutubeUrl || '');
+  }, [sourceYoutubeUrl]);
 
   if (!activeClip) {
     return (
@@ -143,10 +165,109 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
         </button>
       </div>
 
+      <div className="rounded-2xl border border-white/10 bg-[#0F1017] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Youtube className="h-4 w-4 shrink-0 text-rose-400" />
+            {isSafeYouTubeUrl(sourceYoutubeUrl) ? (
+              <div className="min-w-0">
+                <a
+                  href={sourceYoutubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-300 hover:underline"
+                >
+                  <span className="truncate">{sourceYoutubeUrl}</span>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                </a>
+                {youtubeChannel && (
+                  <p className="text-[11px] text-slate-400">Channel Asli: {youtubeChannel}</p>
+                )}
+              </div>
+            ) : (
+              <span className="text-xs text-slate-400">
+                Belum ada link asli video YouTube pada proyek ini.
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isSafeYouTubeUrl(sourceYoutubeUrl) && (
+              <button
+                type="button"
+                onClick={() => {
+                  const credit = buildYouTubeCreditText({
+                    sourceYoutubeUrl,
+                    youtubeChannel,
+                    title: activeClip.title,
+                  });
+                  void navigator.clipboard?.writeText(credit);
+                  setCopiedCredit(true);
+                  setTimeout(() => setCopiedCredit(false), 2200);
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-semibold text-slate-200 hover:bg-white/10"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copiedCredit ? 'Kredit Disalin' : 'Salin Kredit YouTube'}
+              </button>
+            )}
+            {onUpdateYouTubeLink && (
+              <button
+                type="button"
+                onClick={() => {
+                  setYtLinkError(null);
+                  setIsEditingYtLink((v) => !v);
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-600/15 px-3 text-xs font-semibold text-violet-200 hover:bg-violet-600/25"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                {isEditingYtLink ? 'Tutup' : isSafeYouTubeUrl(sourceYoutubeUrl) ? 'Ubah Link YouTube' : 'Tambah Link YouTube'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isEditingYtLink && onUpdateYouTubeLink && (
+          <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="url"
+                value={ytDraftInput}
+                onChange={(e) => setYtDraftInput(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+                className="min-h-[40px] flex-1 rounded-xl border border-white/10 bg-[#07070B] px-3 text-xs text-white placeholder:text-slate-600 focus:border-violet-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={isSavingYtLink}
+                onClick={async () => {
+                  setYtLinkError(null);
+                  setIsSavingYtLink(true);
+                  try {
+                    await onUpdateYouTubeLink(ytDraftInput.trim());
+                    setIsEditingYtLink(false);
+                  } catch (err) {
+                    setYtLinkError(err instanceof Error ? err.message : 'Link YouTube tidak valid.');
+                  } finally {
+                    setIsSavingYtLink(false);
+                  }
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
+              >
+                {isSavingYtLink ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                Simpan Link
+              </button>
+            </div>
+            {ytLinkError && <p className="text-xs text-rose-300">{ytLinkError}</p>}
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-white/10 bg-[#0F1017] p-5 lg:col-span-5">
           <VideoPreviewCanvas
             streamUrl={streamUrl}
+            sourceYoutubeUrl={sourceYoutubeUrl}
             startSec={activeClip.startSec}
             endSec={activeClip.endSec}
             aspectRatio={activeClip.aspectRatio}
@@ -711,6 +832,23 @@ export const VideoEditorView: React.FC<VideoEditorViewProps> = ({
                       style={{ width: `${renderProgress}%` }}
                     />
                   </div>
+                </div>
+              )}
+
+              {!streamUrl && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-200">
+                  <p className="flex-1">
+                    Proyek ini belum memiliki file MP4/MOV di server (dianalisis langsung dari link YouTube atau sesi server baru dimulai). Upload file video sumber di menu <strong>Upload Video</strong> untuk mengaktifkan rendering MP4 dengan FFmpeg.
+                  </p>
+                  {onGoUpload && (
+                    <button
+                      type="button"
+                      onClick={onGoUpload}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-lg bg-amber-500 px-3 text-xs font-semibold text-slate-950 hover:bg-amber-400"
+                    >
+                      Ke Menu Upload Video
+                    </button>
+                  )}
                 </div>
               )}
 

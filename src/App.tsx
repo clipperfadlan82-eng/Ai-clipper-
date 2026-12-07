@@ -28,10 +28,12 @@ import { EDITING_TEMPLATES, getTemplateById, type EditingTemplate } from './data
 import { auth, googleProvider } from './firebase';
 import {
   analyzeVideoOnServer,
+  analyzeYouTubeLinkOnServer,
   checkRenderJobStatus,
   generateHooksOnServer,
   mergeClipsOnServer,
   refreshVideoStreamToken,
+  resolveYouTubeUrl,
   startRenderJob,
   transcribeClipOnServer,
   uploadVideoWithProgress,
@@ -44,6 +46,7 @@ import {
   recordExportInFirestore,
   saveAnalyzedProject,
   updateClipInFirestore,
+  updateProjectYouTubeLink,
   updateUserSettings,
 } from './services/firestoreService';
 import type {
@@ -54,6 +57,7 @@ import type {
   UserProfile,
   VideoClip,
   VideoProject,
+  YouTubeVideoMeta,
 } from './types/viralcut';
 
 const NAV_ITEMS: Array<{
@@ -87,6 +91,9 @@ export default function App() {
   const [uploadProgress, setUploadProgress] = useState(0);
   const [isUploading, setIsUploading] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
+  const [youtubeMeta, setYoutubeMeta] = useState<YouTubeVideoMeta | null>(null);
+  const [isResolvingYouTube, setIsResolvingYouTube] = useState(false);
   const [analysisSummary, setAnalysisSummary] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -177,7 +184,11 @@ export default function App() {
     setUploadProgress(0);
     try {
       const info = await uploadVideoWithProgress(file, (pct) => setUploadProgress(pct));
-      setUploadedVideo(info);
+      setUploadedVideo({
+        ...info,
+        sourceYoutubeUrl: youtubeMeta?.canonicalUrl || info.sourceYoutubeUrl,
+        youtubeChannel: youtubeMeta?.authorName || info.youtubeChannel,
+      });
       setActiveProject(null);
       setClips([]);
       setActiveClipId(null);
@@ -187,6 +198,27 @@ export default function App() {
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleResolveYouTube = async () => {
+    if (!youtubeUrlInput.trim()) return;
+    setErrorMsg(null);
+    setIsResolvingYouTube(true);
+    try {
+      const meta = await resolveYouTubeUrl(youtubeUrlInput.trim());
+      setYoutubeMeta(meta);
+      setYoutubeUrlInput(meta.canonicalUrl);
+      showToast(`Link YouTube tertaut: ${meta.title}`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Gagal memeriksa link YouTube.');
+    } finally {
+      setIsResolvingYouTube(false);
+    }
+  };
+
+  const handleClearYouTube = () => {
+    setYoutubeUrlInput('');
+    setYoutubeMeta(null);
   };
 
   const toggleDuration = (sec: number) => {
@@ -244,7 +276,10 @@ export default function App() {
       const newProject: Omit<VideoProject, 'createdAt' | 'updatedAt'> = {
         id: projectId,
         ownerId: user.uid,
-        title: uploadedVideo.originalName.replace(/\.[^.]+$/, '') || 'Proyek Video Baru',
+        title:
+          youtubeMeta?.title ||
+          uploadedVideo.originalName.replace(/\.[^.]+$/, '') ||
+          'Proyek Video Baru',
         sourceVideoId: uploadedVideo.videoId,
         fileName: uploadedVideo.originalName,
         durationSec: uploadedVideo.durationSec,
@@ -256,6 +291,8 @@ export default function App() {
         clipsCount: builtClips.length,
         topViralScore: topScore,
         templateId: selectedTemplateId,
+        sourceYoutubeUrl: youtubeMeta?.canonicalUrl || uploadedVideo.sourceYoutubeUrl || '',
+        youtubeChannel: youtubeMeta?.authorName || uploadedVideo.youtubeChannel || '',
       };
 
       await saveAnalyzedProject(newProject, builtClips);
@@ -270,6 +307,118 @@ export default function App() {
     } finally {
       setIsAnalyzing(false);
     }
+  };
+
+  const handleAnalyzeYouTube = async () => {
+    const targetUrl = youtubeMeta?.canonicalUrl || youtubeUrlInput.trim();
+    if (!targetUrl || !user) return;
+    setErrorMsg(null);
+    setIsAnalyzing(true);
+    setActiveTab('autoclipper');
+
+    const parsedCustom = Number(customDuration);
+    const targetDurations =
+      Number.isFinite(parsedCustom) && parsedCustom >= 10 && parsedCustom <= 180
+        ? [...selectedDurations, Math.round(parsedCustom)]
+        : selectedDurations;
+
+    try {
+      const result = await analyzeYouTubeLinkOnServer({
+        url: targetUrl,
+        language,
+        targetDurations,
+        templateId: selectedTemplateId,
+      });
+
+      setYoutubeMeta(result.youtubeMeta);
+      const template = getTemplateById(selectedTemplateId);
+      const projectId = `proj_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+      const builtClips: VideoClip[] = result.clips.map((c, idx) => ({
+        id: `clip_${Date.now()}_${idx + 1}`,
+        projectId,
+        ownerId: user.uid,
+        title: c.title,
+        startSec: c.startSec,
+        endSec: c.endSec,
+        durationSec: c.durationSec,
+        viralScore: c.viralScore,
+        viralTier: c.viralTier,
+        scoreReason: c.scoreReason,
+        improvementTips: c.improvementTips,
+        scoreBreakdown: c.scoreBreakdown,
+        hooks: c.hooks,
+        selectedHook: c.hooks[0] || template.sampleHook,
+        aspectRatio: template.aspectRatio,
+        templateId: template.id,
+        editorConfig: structuredClone(template.editorConfig),
+        subtitles: c.subtitles,
+      }));
+
+      builtClips.sort((a, b) => b.viralScore - a.viralScore);
+      const topScore = builtClips.length > 0 ? builtClips[0].viralScore : 0;
+
+      const newProject: Omit<VideoProject, 'createdAt' | 'updatedAt'> = {
+        id: projectId,
+        ownerId: user.uid,
+        title: result.youtubeMeta.title || 'Proyek YouTube AI',
+        sourceVideoId: `yt_${result.youtubeMeta.youtubeVideoId}`,
+        fileName: `${result.youtubeMeta.youtubeVideoId}.mp4`,
+        durationSec: result.estimatedDurationSec,
+        width: 1920,
+        height: 1080,
+        fileSizeBytes: 0,
+        language,
+        status: 'analyzed',
+        clipsCount: builtClips.length,
+        topViralScore: topScore,
+        templateId: selectedTemplateId,
+        sourceYoutubeUrl: result.youtubeMeta.canonicalUrl,
+        youtubeChannel: result.youtubeMeta.authorName,
+      };
+
+      await saveAnalyzedProject(newProject, builtClips);
+      setActiveProject(newProject);
+      setUploadedVideo(null);
+      setClips(builtClips);
+      setActiveClipId(builtClips[0]?.id || null);
+      setAnalysisSummary(result.summary);
+      await refreshProjects(user.uid);
+      showToast(`${builtClips.length} klip rekomendasi viral dari YouTube berhasil dibuat.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Analisis link YouTube gagal.');
+      setActiveTab('upload');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleUpdateProjectYouTubeLink = async (rawUrl: string) => {
+    if (!activeProject || !user) return;
+    if (!rawUrl.trim()) {
+      await updateProjectYouTubeLink(activeProject.id, {
+        sourceYoutubeUrl: '',
+        youtubeChannel: '',
+      });
+      setActiveProject({ ...activeProject, sourceYoutubeUrl: '', youtubeChannel: '' });
+      await refreshProjects(user.uid);
+      showToast('Tautan YouTube dihapus dari proyek.');
+      return;
+    }
+
+    const meta = await resolveYouTubeUrl(rawUrl.trim());
+    await updateProjectYouTubeLink(activeProject.id, {
+      sourceYoutubeUrl: meta.canonicalUrl,
+      youtubeChannel: meta.authorName,
+    });
+    setActiveProject({
+      ...activeProject,
+      sourceYoutubeUrl: meta.canonicalUrl,
+      youtubeChannel: meta.authorName,
+    });
+    setYoutubeMeta(meta);
+    await refreshProjects(user.uid);
+    showToast('Link asli YouTube berhasil diperbarui.');
   };
 
   const handleUpdateClip = useCallback(
@@ -595,12 +744,19 @@ export default function App() {
               uploadProgress={uploadProgress}
               isUploading={isUploading}
               isAnalyzing={isAnalyzing}
+              youtubeUrlInput={youtubeUrlInput}
+              youtubeMeta={youtubeMeta}
+              isResolvingYouTube={isResolvingYouTube}
               language={language}
               selectedDurations={selectedDurations}
               customDuration={customDuration}
               selectedTemplateId={selectedTemplateId}
               errorMsg={errorMsg}
               onSelectFile={(f) => void handleSelectFile(f)}
+              onChangeYouTubeUrlInput={setYoutubeUrlInput}
+              onResolveYouTube={() => void handleResolveYouTube()}
+              onAnalyzeYouTube={() => void handleAnalyzeYouTube()}
+              onClearYouTube={handleClearYouTube}
               onChangeLanguage={setLanguage}
               onToggleDuration={toggleDuration}
               onChangeCustomDuration={setCustomDuration}
@@ -612,6 +768,7 @@ export default function App() {
           {activeTab === 'autoclipper' && (
             <AutoClipperView
               uploadedVideo={uploadedVideo}
+              sourceYoutubeUrl={activeProject?.sourceYoutubeUrl || uploadedVideo?.sourceYoutubeUrl}
               clips={clips}
               isAnalyzing={isAnalyzing}
               analysisSummary={analysisSummary}
@@ -670,6 +827,7 @@ export default function App() {
             <SubtitleView
               activeClip={activeClip}
               streamUrl={streamUrl}
+              sourceYoutubeUrl={activeProject?.sourceYoutubeUrl || uploadedVideo?.sourceYoutubeUrl}
               removeWatermark={Boolean(profile?.premiumEnabled)}
               onUpdateClip={handleUpdateClip}
               onTranscribeAI={handleTranscribeAI}
@@ -681,10 +839,14 @@ export default function App() {
               activeClip={activeClip}
               maxDurationSec={maxDur}
               streamUrl={streamUrl}
+              sourceYoutubeUrl={activeProject?.sourceYoutubeUrl || uploadedVideo?.sourceYoutubeUrl}
+              youtubeChannel={activeProject?.youtubeChannel || uploadedVideo?.youtubeChannel}
               premiumEnabled={Boolean(profile?.premiumEnabled)}
               defaultResolution={profile?.defaultResolution || '1080p'}
               defaultFps={profile?.defaultFps || 30}
               onUpdateClip={handleUpdateClip}
+              onUpdateYouTubeLink={activeProject ? handleUpdateProjectYouTubeLink : undefined}
+              onGoUpload={() => setActiveTab('upload')}
               onGenerateHooks={handleGenerateHooks}
               onExportMp4={handleExportMp4}
               renderProgress={renderProgress}

@@ -81,6 +81,8 @@ export async function saveAnalyzedProject(
       ...project,
       title: project.title.slice(0, 175),
       fileName: project.fileName.slice(0, 195),
+      sourceYoutubeUrl: (project.sourceYoutubeUrl || '').slice(0, 290),
+      youtubeChannel: (project.youtubeChannel || '').slice(0, 135),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -103,6 +105,30 @@ export async function saveAnalyzedProject(
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateProjectYouTubeLink(
+  projectId: string,
+  payload: {
+    sourceYoutubeUrl: string;
+    youtubeChannel: string;
+    title?: string;
+  },
+): Promise<void> {
+  const path = `projects/${projectId}`;
+  try {
+    const updates: Record<string, unknown> = {
+      sourceYoutubeUrl: payload.sourceYoutubeUrl.slice(0, 290),
+      youtubeChannel: payload.youtubeChannel.slice(0, 135),
+      updatedAt: serverTimestamp(),
+    };
+    if (payload.title && payload.title.trim()) {
+      updates.title = payload.title.trim().slice(0, 175);
+    }
+    await updateDoc(doc(db, 'projects', projectId), updates);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 

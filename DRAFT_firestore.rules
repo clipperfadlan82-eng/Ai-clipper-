@@ -62,7 +62,8 @@ service cloud.firestore {
         'id', 'ownerId', 'title', 'sourceVideoId', 'fileName',
         'durationSec', 'width', 'height', 'fileSizeBytes',
         'language', 'status', 'clipsCount', 'topViralScore',
-        'templateId', 'createdAt', 'updatedAt'
+        'templateId', 'sourceYoutubeUrl', 'youtubeChannel',
+        'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.id) &&
       data.id == projectId &&
@@ -80,6 +81,15 @@ service cloud.firestore {
       data.clipsCount is number && data.clipsCount >= 0 && data.clipsCount <= 100 &&
       data.topViralScore is number && data.topViralScore >= 0 && data.topViralScore <= 100 &&
       data.templateId is string && data.templateId.size() >= 1 && data.templateId.size() <= 64 &&
+      (!('sourceYoutubeUrl' in data) || (
+        data.sourceYoutubeUrl is string &&
+        data.sourceYoutubeUrl.size() <= 300 &&
+        (data.sourceYoutubeUrl == '' || data.sourceYoutubeUrl.matches('^https://www\\.youtube\\.com/watch\\?v=[a-zA-Z0-9_\\-]{11}$'))
+      )) &&
+      (!('youtubeChannel' in data) || (
+        data.youtubeChannel is string &&
+        data.youtubeChannel.size() <= 140
+      )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -215,7 +225,8 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'language', 'status', 'clipsCount',
-          'topViralScore', 'templateId', 'updatedAt'
+          'topViralScore', 'templateId', 'sourceYoutubeUrl',
+          'youtubeChannel', 'updatedAt'
         ]);
       allow delete: if isValidId(projectId) && isSignedIn() && existing().ownerId == request.auth.uid;
 

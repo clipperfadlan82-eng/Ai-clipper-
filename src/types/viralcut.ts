@@ -99,6 +99,8 @@ export interface VideoProject {
   clipsCount: number;
   topViralScore: number;
   templateId: string;
+  sourceYoutubeUrl?: string;
+  youtubeChannel?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -129,6 +131,17 @@ export interface UserProfile {
   updatedAt?: unknown;
 }
 
+export interface YouTubeVideoMeta {
+  youtubeVideoId: string;
+  canonicalUrl: string;
+  shortUrl: string;
+  embedUrl: string;
+  title: string;
+  authorName: string;
+  authorUrl?: string;
+  thumbnailUrl: string;
+}
+
 export interface UploadedVideoInfo {
   videoId: string;
   originalName: string;
@@ -141,4 +154,6 @@ export interface UploadedVideoInfo {
   fileSizeBytes: number;
   streamUrl: string;
   thumbnailUrl: string | null;
+  sourceYoutubeUrl?: string;
+  youtubeChannel?: string;
 }

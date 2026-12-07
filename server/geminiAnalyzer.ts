@@ -184,17 +184,26 @@ Instruksi penting:
   });
 
   const rawText = (response.text ?? '{}').trim();
+  return normalizeVideoAnalysisOutput(rawText, params.durationSec, params.targetDurations);
+}
+
+function normalizeVideoAnalysisOutput(
+  rawText: string,
+  durationSec: number,
+  targetDurations: number[],
+): VideoAnalysisOutput {
   const parsed = JSON.parse(rawText) as {
     summary?: string;
     detectedLanguage?: 'id' | 'en';
     clips?: Array<Partial<AnalyzedClipResult>>;
   };
 
-  const maxDur = Math.max(2, params.durationSec);
+  const maxDur = Math.max(2, Math.min(43200, durationSec));
   const safeClips: AnalyzedClipResult[] = (parsed.clips || []).slice(0, 6).map((c, idx) => {
     const startSec = Math.max(0, Math.min(maxDur - 1.5, Number(c.startSec ?? 0)));
-    const rawEnd = Number(c.endSec ?? Math.min(maxDur, startSec + (params.targetDurations[0] || 30)));
-    const endSec = Math.max(startSec + 1.5, Math.min(maxDur, rawEnd));
+    const rawEnd = Number(c.endSec ?? Math.min(maxDur, startSec + (targetDurations[0] || 30)));
+    const boundedEnd = Math.min(startSec + 590, rawEnd);
+    const endSec = Math.max(startSec + 1.5, Math.min(maxDur, boundedEnd));
     const viralScore = Math.max(10, Math.min(99, Math.round(Number(c.viralScore ?? 75))));
 
     const sb = c.scoreBreakdown || ({} as AnalyzedClipResult['scoreBreakdown']);
@@ -246,6 +255,175 @@ Instruksi penting:
     summary: String(parsed.summary || 'Analisis video selesai.'),
     detectedLanguage: parsed.detectedLanguage === 'en' ? 'en' : 'id',
     clips: safeClips,
+  };
+}
+
+function extractJsonObjectFromText(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('{')) return trimmed;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) return fenced[1].trim();
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return '{}';
+}
+
+export async function analyzeYouTubeLinkWithGemini(params: {
+  canonicalUrl: string;
+  title: string;
+  authorName: string;
+  language: 'id' | 'en';
+  targetDurations: number[];
+  templateId: string;
+}): Promise<VideoAnalysisOutput & { estimatedDurationSec: number }> {
+  const ai = getAiClient();
+  const durationsText = params.targetDurations.join(', ');
+  const langLabel = params.language === 'id' ? 'Bahasa Indonesia' : 'English';
+
+  const prompt = `Anda adalah editor video profesional dan analis algoritma TikTok, Instagram Reels, dan YouTube Shorts untuk aplikasi VIRALCUT AI.
+
+Tugas Anda:
+Analisis video YouTube berikut secara menyeluruh:
+- Judul YouTube: ${params.title}
+- Channel: ${params.authorName}
+- URL Asli: ${params.canonicalUrl}
+- Template gaya target: ${params.templateId}.
+- Bahasa subtitle utama: ${langLabel}.
+- Preferensi durasi klip yang diminta pengguna: ${durationsText} detik.
+
+Instruksi penting:
+1. Perkirakan total durasi video dalam detik (estimatedDurationSec) secara akurat dari video YouTube tersebut.
+2. Deteksi 3 sampai 5 momen paling menarik (perubahan topik, kalimat penting, lucu, kontroversial, inspiratif, mengejutkan, serta ekspresi visual) dengan timestamp startSec dan endSec yang VALID sesuai isi video.
+3. Hitung Viral Score (0-100) berdasarkan 8 faktor (hook3s, contentAppeal, retention, clarity, emotionCuriosity, engagement, durationFit, audioVisualQuality).
+4. Berikan alasan skor (scoreReason) dan rekomendasi peningkatan skor (improvementTips) dalam bahasa Indonesia yang jelas.
+5. Buat 4 rekomendasi hook pembuka yang kuat (hooks) untuk setiap klip.
+6. Hasilkan segmen subtitle yang tersinkronisasi dengan percakapan di rentang klip tersebut (dalam ${langLabel}), termasuk 1 highlightWord per segmen.`;
+
+  let rawText = '{}';
+  try {
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: {
+        parts: [
+          {
+            fileData: {
+              fileUri: params.canonicalUrl,
+            },
+          },
+          { text: prompt },
+        ],
+      },
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            estimatedDurationSec: { type: Type.NUMBER },
+            summary: { type: Type.STRING },
+            detectedLanguage: { type: Type.STRING, enum: ['id', 'en'] },
+            clips: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING },
+                  startSec: { type: Type.NUMBER },
+                  endSec: { type: Type.NUMBER },
+                  viralScore: { type: Type.INTEGER },
+                  scoreReason: { type: Type.STRING },
+                  improvementTips: { type: Type.STRING },
+                  scoreBreakdown: {
+                    type: Type.OBJECT,
+                    properties: {
+                      hook3s: { type: Type.INTEGER },
+                      contentAppeal: { type: Type.INTEGER },
+                      retention: { type: Type.INTEGER },
+                      clarity: { type: Type.INTEGER },
+                      emotionCuriosity: { type: Type.INTEGER },
+                      engagement: { type: Type.INTEGER },
+                      durationFit: { type: Type.INTEGER },
+                      audioVisualQuality: { type: Type.INTEGER },
+                    },
+                  },
+                  hooks: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                  },
+                  subtitles: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        startSec: { type: Type.NUMBER },
+                        endSec: { type: Type.NUMBER },
+                        text: { type: Type.STRING },
+                        highlightWord: { type: Type.STRING },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    rawText = extractJsonObjectFromText(response.text ?? '{}');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isAuthOrQuotaError =
+      msg.includes('API_KEY_INVALID') ||
+      msg.includes('RESOURCE_EXHAUSTED') ||
+      msg.includes('API key not valid');
+    if (isAuthOrQuotaError) {
+      throw err;
+    }
+
+    const fallbackPrompt = `${prompt}
+
+Balas HANYA dengan objek JSON valid (tanpa teks tambahan) berstruktur:
+{
+  "estimatedDurationSec": number,
+  "summary": string,
+  "detectedLanguage": "id" | "en",
+  "clips": [
+    {
+      "title": string,
+      "startSec": number,
+      "endSec": number,
+      "viralScore": number,
+      "scoreReason": string,
+      "improvementTips": string,
+      "scoreBreakdown": { "hook3s": number, "contentAppeal": number, "retention": number, "clarity": number, "emotionCuriosity": number, "engagement": number, "durationFit": number, "audioVisualQuality": number },
+      "hooks": string[],
+      "subtitles": [{ "startSec": number, "endSec": number, "text": string, "highlightWord": string }]
+    }
+  ]
+}`;
+
+    const fallbackRes = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: fallbackPrompt,
+      config: {
+        tools: [{ urlContext: {} }, { googleSearch: {} }],
+      },
+    });
+    rawText = extractJsonObjectFromText(fallbackRes.text ?? '{}');
+  }
+
+  const parsedRaw = JSON.parse(rawText) as {
+    estimatedDurationSec?: number;
+    clips?: Array<{ endSec?: number }>;
+  };
+  const maxClipEnd = (parsedRaw.clips || []).reduce((acc, c) => Math.max(acc, Number(c.endSec || 0)), 0);
+  const estimatedDurationSec = Math.min(43200, Math.max(30, Number(parsedRaw.estimatedDurationSec || 0), maxClipEnd, 120));
+  const normalized = normalizeVideoAnalysisOutput(rawText, estimatedDurationSec, params.targetDurations);
+  return {
+    ...normalized,
+    estimatedDurationSec,
   };
 }
 

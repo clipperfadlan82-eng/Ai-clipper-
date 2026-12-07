@@ -1,7 +1,8 @@
 import React from 'react';
-import { FolderOpen, History, Loader2, Trash2 } from 'lucide-react';
+import { ExternalLink, FolderOpen, History, Loader2, Trash2 } from 'lucide-react';
 import type { VideoProject } from '../types/viralcut';
 import { formatBytes, formatDuration } from '../utils/srtExport';
+import { isSafeYouTubeUrl } from '../utils/youtube';
 
 interface HistoryViewProps {
   projects: VideoProject[];
@@ -80,6 +81,19 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <h2 className="mt-1 truncate font-display text-base font-semibold text-white">
                     {p.title}
                   </h2>
+                  {isSafeYouTubeUrl(p.sourceYoutubeUrl) && (
+                    <a
+                      href={p.sourceYoutubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-sky-300 hover:text-sky-200 hover:underline"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        Link Asli YouTube{p.youtubeChannel ? ` · ${p.youtubeChannel}` : ''}
+                      </span>
+                    </a>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">

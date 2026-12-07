@@ -7,6 +7,7 @@ import type {
   ScoreBreakdown,
   SubtitleSegment,
   UploadedVideoInfo,
+  YouTubeVideoMeta,
 } from '../types/viralcut';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -261,4 +262,43 @@ export async function uploadWatermarkLogo(file: File): Promise<{
     throw new Error(data.error || 'Gagal mengupload logo watermark.');
   }
   return data;
+}
+
+export async function resolveYouTubeUrl(url: string): Promise<YouTubeVideoMeta> {
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/youtube/resolve', {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ url }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Gagal memvalidasi link YouTube.');
+  }
+  return data as YouTubeVideoMeta;
+}
+
+export async function analyzeYouTubeLinkOnServer(payload: {
+  url: string;
+  language: 'id' | 'en';
+  targetDurations: number[];
+  templateId: string;
+}): Promise<AnalyzeVideoResponse & { estimatedDurationSec: number; youtubeMeta: YouTubeVideoMeta }> {
+  const headers = await getAuthHeaders();
+  const res = await fetch('/api/youtube/analyze', {
+    method: 'POST',
+    headers: {
+      ...headers,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Gagal menganalisis link YouTube dengan AI.');
+  }
+  return data as AnalyzeVideoResponse & { estimatedDurationSec: number; youtubeMeta: YouTubeVideoMeta };
 }

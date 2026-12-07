@@ -1,20 +1,28 @@
 import React, { useRef, useState } from 'react';
-import { Film, Loader2, Sparkles, UploadCloud } from 'lucide-react';
+import { ExternalLink, Film, Link2, Loader2, Sparkles, Trash2, UploadCloud, Youtube } from 'lucide-react';
 import { EDITING_TEMPLATES } from '../data/templates';
-import type { UploadedVideoInfo } from '../types/viralcut';
+import type { UploadedVideoInfo, YouTubeVideoMeta } from '../types/viralcut';
 import { formatBytes, formatDuration } from '../utils/srtExport';
+import { isSafeYouTubeUrl } from '../utils/youtube';
 
 interface UploadViewProps {
   uploadedVideo: UploadedVideoInfo | null;
   uploadProgress: number;
   isUploading: boolean;
   isAnalyzing: boolean;
+  youtubeUrlInput: string;
+  youtubeMeta: YouTubeVideoMeta | null;
+  isResolvingYouTube: boolean;
   language: 'id' | 'en';
   selectedDurations: number[];
   customDuration: string;
   selectedTemplateId: string;
   errorMsg: string | null;
   onSelectFile: (file: File) => void;
+  onChangeYouTubeUrlInput: (val: string) => void;
+  onResolveYouTube: () => void;
+  onAnalyzeYouTube: () => void;
+  onClearYouTube: () => void;
   onChangeLanguage: (lang: 'id' | 'en') => void;
   onToggleDuration: (sec: number) => void;
   onChangeCustomDuration: (val: string) => void;
@@ -29,12 +37,19 @@ export const UploadView: React.FC<UploadViewProps> = ({
   uploadProgress,
   isUploading,
   isAnalyzing,
+  youtubeUrlInput,
+  youtubeMeta,
+  isResolvingYouTube,
   language,
   selectedDurations,
   customDuration,
   selectedTemplateId,
   errorMsg,
   onSelectFile,
+  onChangeYouTubeUrlInput,
+  onResolveYouTube,
+  onAnalyzeYouTube,
+  onClearYouTube,
   onChangeLanguage,
   onToggleDuration,
   onChangeCustomDuration,
@@ -68,6 +83,118 @@ export const UploadView: React.FC<UploadViewProps> = ({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-5 lg:col-span-7">
+          <div className="rounded-2xl border border-white/10 bg-[#0F1017] p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="flex items-center gap-2 font-display text-base font-semibold text-white">
+                  <Youtube className="h-4 w-4 text-rose-400" />
+                  Link Asli Video YouTube
+                </h2>
+                <p className="mt-1 text-xs text-slate-400">
+                  Tempel URL YouTube asli untuk mengambil metadata channel, menyimpan link sumber ke proyek, dan menganalisis klip langsung dengan AI.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                type="url"
+                value={youtubeUrlInput}
+                onChange={(e) => onChangeYouTubeUrlInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onResolveYouTube();
+                  }
+                }}
+                placeholder="https://www.youtube.com/watch?v=... atau https://youtu.be/..."
+                className="min-h-[44px] flex-1 rounded-xl border border-white/10 bg-[#07070B] px-3.5 text-sm text-white placeholder:text-slate-600 focus:border-violet-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={isResolvingYouTube || isAnalyzing || !youtubeUrlInput.trim()}
+                onClick={onResolveYouTube}
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl bg-white/10 px-4 text-xs font-semibold text-white hover:bg-white/15 disabled:opacity-40"
+              >
+                {isResolvingYouTube ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memeriksa...
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="h-4 w-4" />
+                    Tautkan Link
+                  </>
+                )}
+              </button>
+            </div>
+
+            {youtubeMeta && (
+              <div className="rounded-xl border border-white/10 bg-[#07070B] p-4 space-y-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <img
+                    src={youtubeMeta.thumbnailUrl}
+                    alt={youtubeMeta.title}
+                    referrerPolicy="no-referrer"
+                    className="h-20 w-36 shrink-0 rounded-lg object-cover border border-white/10"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="truncate font-display text-sm font-semibold text-white">
+                      {youtubeMeta.title}
+                    </p>
+                    <p className="truncate text-xs text-slate-400">
+                      Channel: {youtubeMeta.authorName}
+                    </p>
+                    {isSafeYouTubeUrl(youtubeMeta.canonicalUrl) && (
+                      <a
+                        href={youtubeMeta.canonicalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-sky-300 hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Buka Video Asli di YouTube
+                      </a>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClearYouTube}
+                    className="inline-flex min-h-[36px] min-w-[36px] self-start items-center justify-center rounded-lg border border-white/10 bg-white/5 text-slate-400 hover:text-rose-400"
+                    aria-label="Hapus tautan YouTube"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={isUploading || isAnalyzing}
+                    onClick={onAnalyzeYouTube}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white hover:bg-violet-500 disabled:opacity-40"
+                  >
+                    {isAnalyzing ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Menganalisis...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" />
+                        Analisis AI Langsung dari Link
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-slate-500">
+                  Link asli YouTube akan otomatis tersimpan di proyek ini. Untuk merender &amp; mengekspor file MP4 dengan FFmpeg, upload juga file video MP4/MOV Anda pada area dropzone di bawah.
+                </p>
+              </div>
+            )}
+          </div>
           <div
             onDragOver={(e) => {
               e.preventDefault();

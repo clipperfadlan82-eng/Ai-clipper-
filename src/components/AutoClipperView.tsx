@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { CheckSquare, Layers, Loader2, Scissors, Sparkles, Square } from 'lucide-react';
+import { CheckSquare, ExternalLink, Layers, Loader2, Scissors, Sparkles, Square } from 'lucide-react';
 import type { UploadedVideoInfo, VideoClip } from '../types/viralcut';
 import { formatDuration } from '../utils/srtExport';
+import { isSafeYouTubeUrl } from '../utils/youtube';
 
 interface AutoClipperViewProps {
   uploadedVideo: UploadedVideoInfo | null;
+  sourceYoutubeUrl?: string;
   clips: VideoClip[];
   isAnalyzing: boolean;
   analysisSummary: string;
@@ -23,6 +25,7 @@ const PRESET_DURATIONS = [15, 30, 45, 60, 90];
 
 export const AutoClipperView: React.FC<AutoClipperViewProps> = ({
   uploadedVideo,
+  sourceYoutubeUrl,
   clips,
   isAnalyzing,
   analysisSummary,
@@ -86,6 +89,17 @@ export const AutoClipperView: React.FC<AutoClipperViewProps> = ({
           <p className="mt-1 text-sm text-slate-400">
             Deteksi otomatis momen paling menarik, perubahan topik, kalimat penting, dan ekspresi visual.
           </p>
+          {isSafeYouTubeUrl(sourceYoutubeUrl) && (
+            <a
+              href={sourceYoutubeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1.5 inline-flex items-center gap-1.5 text-xs font-medium text-sky-300 hover:underline"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Sumber Video Asli YouTube
+            </a>
+          )}
         </div>
 
         {uploadedVideo && (
@@ -173,7 +187,7 @@ export const AutoClipperView: React.FC<AutoClipperViewProps> = ({
               />
             </div>
 
-            {selectedForMerge.length >= 2 && (
+            {uploadedVideo && selectedForMerge.length >= 2 && (
               <button
                 type="button"
                 disabled={isMerging}
@@ -195,6 +209,12 @@ export const AutoClipperView: React.FC<AutoClipperViewProps> = ({
               {analysisSummary}
             </p>
           )}
+        </div>
+      )}
+
+      {!uploadedVideo && analysisSummary && (
+        <div className="rounded-2xl border border-white/10 bg-[#0F1017] p-5">
+          <p className="text-sm leading-relaxed text-slate-300">{analysisSummary}</p>
         </div>
       )}
 
