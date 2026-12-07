@@ -1,0 +1,338 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna dan preferensi studio VIRALCUT AI yang terisolasi per pemilik akun.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["id", "en"]
+        },
+        "defaultResolution": {
+          "type": "string",
+          "enum": ["720p", "1080p", "4k"]
+        },
+        "defaultFps": {
+          "type": "number"
+        },
+        "defaultClipDuration": {
+          "type": "number"
+        },
+        "premiumEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "preferredLanguage",
+        "defaultResolution",
+        "defaultFps",
+        "defaultClipDuration",
+        "premiumEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoProject": {
+      "title": "VideoProject",
+      "description": "Proyek pemotongan video milik pengguna beserta metadata file sumber dan status analisis AI.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "sourceVideoId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["id", "en"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["uploaded", "analyzed", "exported"]
+        },
+        "clipsCount": {
+          "type": "number"
+        },
+        "topViralScore": {
+          "type": "number"
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "sourceVideoId",
+        "fileName",
+        "durationSec",
+        "width",
+        "height",
+        "fileSizeBytes",
+        "language",
+        "status",
+        "clipsCount",
+        "topViralScore",
+        "templateId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VideoClip": {
+      "title": "VideoClip",
+      "description": "Klip pendek hasil deteksi AI Auto Clipper beserta skor viral, hook, subtitle, dan konfigurasi editor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "startSec": {
+          "type": "number"
+        },
+        "endSec": {
+          "type": "number"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "viralScore": {
+          "type": "number"
+        },
+        "viralTier": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "scoreReason": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "improvementTips": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "scoreBreakdown": {
+          "type": "object"
+        },
+        "hooks": {
+          "type": "array"
+        },
+        "selectedHook": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": ["9:16", "16:9", "1:1"]
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "editorConfig": {
+          "type": "object"
+        },
+        "subtitles": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "title",
+        "startSec",
+        "endSec",
+        "durationSec",
+        "viralScore",
+        "viralTier",
+        "scoreReason",
+        "improvementTips",
+        "scoreBreakdown",
+        "hooks",
+        "selectedHook",
+        "aspectRatio",
+        "templateId",
+        "editorConfig",
+        "subtitles",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExportRecord": {
+      "title": "ExportRecord",
+      "description": "Riwayat hasil render video MP4 yang diekspor pengguna.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clipId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "resolution": {
+          "type": "string",
+          "enum": ["720p", "1080p", "4k"]
+        },
+        "fps": {
+          "type": "number"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "fileSizeBytes": {
+          "type": "number"
+        },
+        "downloadPath": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "clipId",
+        "ownerId",
+        "resolution",
+        "fps",
+        "fileName",
+        "fileSizeBytes",
+        "downloadPath",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Dokumen profil dan pengaturan pengguna yang terisolasi per pemilik."
+    },
+    "/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/VideoProject"
+      },
+      "description": "Daftar proyek video milik pengguna."
+    },
+    "/projects/{projectId}/clips/{clipId}": {
+      "schema": {
+        "$ref": "#/entities/VideoClip"
+      },
+      "description": "Klip rekomendasi AI dan konfigurasi editing untuk masing-masing proyek."
+    },
+    "/projects/{projectId}/exports/{exportId}": {
+      "schema": {
+        "$ref": "#/entities/ExportRecord"
+      },
+      "description": "Catatan ekspor video MP4 milik proyek."
+    }
+  }
+}

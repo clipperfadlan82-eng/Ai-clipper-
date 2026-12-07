@@ -1,0 +1,6 @@
+{
+  "name": "VIRALCUT AI",
+  "description": "Aplikasi AI Video Clipper dan Editor otomatis untuk mengubah video panjang menjadi klip pendek viral untuk TikTok, Instagram Reels, dan YouTube Shorts dengan skor viral AI, subtitle otomatis, dan ekspor MP4.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
